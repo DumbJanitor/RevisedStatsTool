@@ -59,6 +59,28 @@ namespace StatsTool.Views
             DrawCharts();
         }
 
+        public async Task LoadDashboardAsync()
+        {
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+                return;
+
+            try
+            {
+                DashboardSnapshot snapshot =
+                    await Task.Run(() => DatabaseService.GetDashboardSnapshot(userId));
+
+                UpdateDashboard(snapshot);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Could not load dashboard data: " + ex.Message,
+                    "Database Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
         private void DashboardView_SizeChanged(
             object sender,
             SizeChangedEventArgs e)

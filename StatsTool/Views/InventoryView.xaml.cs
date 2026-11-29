@@ -51,7 +51,6 @@ namespace StatsTool.Views
 
             // Remove this once SQL Server loading is implemented.
             WeekDatePicker.SelectedDate = DateTime.Today;
-            LoadDatabaseProducts();
             UpdateViewControls();
             RefreshInventory();
         }
@@ -60,36 +59,35 @@ namespace StatsTool.Views
         // INITIAL DISPLAY
         // =====================================================
 
-        private void InventoryView_Loaded(
+        private async void InventoryView_Loaded(
             object sender,
             RoutedEventArgs e)
         {
-            LoadDatabaseProducts();
-            UpdateViewControls();
-            RefreshInventory();
+            await LoadDatabaseProductsAsync();
         }
 
-        private void LoadDatabaseProducts()
+        private async Task LoadDatabaseProductsAsync()
         {
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+                return;
+
             try
             {
-                if (MainWindow.CurrentUserId == null) return;
-                DateTime week = GetWeekStart(WeekDatePicker.SelectedDate ?? DateTime.Today);
-                var products = DatabaseService.GetProducts(MainWindow.CurrentUserId, week);
-                var weekly = DatabaseService.GetWeeklySales(MainWindow.CurrentUserId);
+                var (products, weekly) = await Task.Run(() =>
+                {
+                    var p = DatabaseService.GetProducts(userId);
+                    var w = DatabaseService.GetWeeklySales(userId);
+                    return (p, w);
+                });
+
                 if (!_initialWeekSet && weekly.Count > 0)
                 {
                     WeekDatePicker.SelectedDate = weekly.Max(x => x.WeekStart);
-                    _initialWeekSet = true;
-                    week = GetWeekStart(WeekDatePicker.SelectedDate.Value);
-                    products = DatabaseService.GetProducts(MainWindow.CurrentUserId, week);
                 }
-                else
-                {
-                    _initialWeekSet = true;
-                }
-                _products.Clear();
+                _initialWeekSet = true;
 
+                var mapped = new List<InventoryProduct>();
                 foreach (var item in products)
                 {
                     var product = new InventoryProduct
@@ -100,7 +98,7 @@ namespace StatsTool.Views
                         Category = item.Category,
                         SellingUnit = item.Unit,
                         CurrentStock = item.CurrentStock,
-                        DateAdded = item.DateAdded,
+                        DateAdded = item.DateAdded
                     };
 
                     foreach (var record in weekly.Where(x => x.ProductId == item.Id))
@@ -112,13 +110,18 @@ namespace StatsTool.Views
                             StockAtWeekEnd = record.LatestStock
                         });
                     }
-                    _products.Add(product);
+                    mapped.Add(product);
                 }
+
+                LoadInventory(mapped);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Could not load inventory from SQL Server:\n" + ex.Message,
-                    "Database Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(
+                    "Could not load inventory from SQL Server:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
 
@@ -563,7 +566,7 @@ namespace StatsTool.Views
         // SAVE PRODUCT
         // =====================================================
 
-        private void SaveProductButton_Click(
+        private async void SaveProductButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -613,7 +616,7 @@ namespace StatsTool.Views
                 // Show the new product in the catalog.
                 EditorOverlay.Visibility = Visibility.Collapsed;
                 _editingProduct = null;
-                LoadDatabaseProducts();
+                await LoadDatabaseProductsAsync();
                 _showAllProducts = true;
                 UpdateViewControls();
                 RefreshInventory();
@@ -658,7 +661,7 @@ namespace StatsTool.Views
         // DELETE PRODUCT
         // =====================================================
 
-        private void DeleteProductButton_Click(
+        private async void DeleteProductButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -692,8 +695,8 @@ namespace StatsTool.Views
                 if (MainWindow.CurrentUserId == null)
                     throw new InvalidOperationException("No signed-in account.");
 
-                DatabaseService.DeleteProduct(MainWindow.CurrentUserId, row.SourceProduct.DatabaseId);
-                LoadDatabaseProducts();
+                await Task.Run(() => DatabaseService.DeleteProduct(MainWindow.CurrentUserId, row.SourceProduct.DatabaseId));
+                await LoadDatabaseProductsAsync();
                 RefreshInventory();
             }
             catch (Exception ex)

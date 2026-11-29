@@ -1,5 +1,6 @@
 using System;
 using System.Net.Mail;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -76,7 +77,7 @@ namespace StatsTool.Views
         // SIGN UP
         // =====================================================
 
-        private void SignUpButton_Click(
+        private async void SignUpButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -89,14 +90,22 @@ namespace StatsTool.Views
             if (_passwordVisible)
                 PasswordInput.Password = VisiblePasswordTextBox.Text;
 
+            string password = PasswordInput.Password;
+
             if (string.IsNullOrWhiteSpace(name) ||
                 string.IsNullOrWhiteSpace(email) ||
-                string.IsNullOrWhiteSpace(PasswordInput.Password))
+                string.IsNullOrWhiteSpace(password))
             {
             // -----------------------------------------------
             // FRONTEND VALIDATION
             // -----------------------------------------------
                 ShowFeedback("Please complete all fields.", true);
+                return;
+            }
+
+            if (name.Length < 3)
+            {
+                ShowFeedback("Username must contain at least 3 characters.", true);
                 return;
             }
 
@@ -140,6 +149,9 @@ namespace StatsTool.Views
                 return;
             }
 
+            SignUpButton.IsEnabled = false;
+            SignUpButton.Content = "Creating account...";
+
             try
             {
                     // Generate the next user ID.
@@ -149,7 +161,11 @@ namespace StatsTool.Views
                             // Return to Login after successful registration.
                             // REGISTRATION FAILED:
                             // No account was inserted.
-                DatabaseService.Register(name, email, PasswordInput.Password);
+                await Task.Run(() => DatabaseService.Register(name, email, password));
+
+                PasswordInput.Clear();
+                VisiblePasswordTextBox.Clear();
+
                 MessageBox.Show("Account created. You can now sign in.",
                     "Registration Successful", MessageBoxButton.OK, MessageBoxImage.Information);
                 GetMainWindow()?.ShowLogin();
@@ -161,6 +177,11 @@ namespace StatsTool.Views
                 // DATABASE ERROR:
                 // Display an error if the database connection fails.
                 ShowFeedback(ex.Message, true);
+            }
+            finally
+            {
+                SignUpButton.IsEnabled = true;
+                SignUpButton.Content = "Sign Up";
             }
         }
 

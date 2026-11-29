@@ -1,4 +1,5 @@
 ﻿using Microsoft.Win32;
+using StatsTool.Data;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,7 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using StatsTool.Data;
+using static StatsTool.Data.DatabaseService;
 
 namespace StatsTool.Views
 {
@@ -33,155 +34,155 @@ namespace StatsTool.Views
         //
         // =====================================================
 
-        private static readonly Dictionary<string, string[]>
-            CategoryUnits = new()
-            {
-                ["Beverages"] = new[]
-                {
-                    "Bottle (250 mL)",
-                    "Bottle (500 mL)",
-                    "Bottle (1 L)",
-                    "Can (330 mL)",
-                    "Can (500 mL)",
-                    "Carton (1 L)",
-                    "Milliliter (mL)",
-                    "Liter (L)"
-                },
+        //private static readonly Dictionary<string, string[]>
+        //    CategoryUnits = new()
+        //    {
+        //        ["Beverages"] = new[]
+        //        {
+        //            "Bottle (250 mL)",
+        //            "Bottle (500 mL)",
+        //            "Bottle (1 L)",
+        //            "Can (330 mL)",
+        //            "Can (500 mL)",
+        //            "Carton (1 L)",
+        //            "Milliliter (mL)",
+        //            "Liter (L)"
+        //        },
 
-                ["Cooking Oils & Liquids"] = new[]
-                {
-                    "Bottle (250 mL)",
-                    "Bottle (500 mL)",
-                    "Bottle (1 L)",
-                    "Can (1 L)",
-                    "Milliliter (mL)",
-                    "Liter (L)"
-                },
+        //        ["Cooking Oils & Liquids"] = new[]
+        //        {
+        //            "Bottle (250 mL)",
+        //            "Bottle (500 mL)",
+        //            "Bottle (1 L)",
+        //            "Can (1 L)",
+        //            "Milliliter (mL)",
+        //            "Liter (L)"
+        //        },
 
-                ["Grains & Dry Goods"] = new[]
-                {
-                    "Gram (g)",
-                    "Kilogram (kg)",
-                    "Bag (1 kg)",
-                    "Bag (5 kg)",
-                    "Sack (25 kg)",
-                    "Pack"
-                },
+        //        ["Grains & Dry Goods"] = new[]
+        //        {
+        //            "Gram (g)",
+        //            "Kilogram (kg)",
+        //            "Bag (1 kg)",
+        //            "Bag (5 kg)",
+        //            "Sack (25 kg)",
+        //            "Pack"
+        //        },
 
-                ["Packaged Food & Snacks"] = new[]
-                {
-                    "Piece",
-                    "Pack",
-                    "Box",
-                    "Can",
-                    "Sachet",
-                    "Bag"
-                },
+        //        ["Packaged Food & Snacks"] = new[]
+        //        {
+        //            "Piece",
+        //            "Pack",
+        //            "Box",
+        //            "Can",
+        //            "Sachet",
+        //            "Bag"
+        //        },
 
-                ["Fresh Produce"] = new[]
-                {
-                    "Piece",
-                    "Bunch",
-                    "Gram (g)",
-                    "Kilogram (kg)",
-                    "Pack",
-                    "Crate"
-                },
+        //        ["Fresh Produce"] = new[]
+        //        {
+        //            "Piece",
+        //            "Bunch",
+        //            "Gram (g)",
+        //            "Kilogram (kg)",
+        //            "Pack",
+        //            "Crate"
+        //        },
 
-                ["Meat & Seafood"] = new[]
-                {
-                    "Gram (g)",
-                    "Kilogram (kg)",
-                    "Pack",
-                    "Tray"
-                },
+        //        ["Meat & Seafood"] = new[]
+        //        {
+        //            "Gram (g)",
+        //            "Kilogram (kg)",
+        //            "Pack",
+        //            "Tray"
+        //        },
 
-                ["Clothing & Footwear"] = new[]
-                {
-                    "Piece",
-                    "Pair",
-                    "Set",
-                    "Pack"
-                },
+        //        ["Clothing & Footwear"] = new[]
+        //        {
+        //            "Piece",
+        //            "Pair",
+        //            "Set",
+        //            "Pack"
+        //        },
 
-                ["Construction Materials"] = new[]
-                {
-                    "Piece",
-                    "Meter (m)",
-                    "Kilogram (kg)",
-                    "Bag",
-                    "Sack",
-                    "Roll"
-                },
+        //        ["Construction Materials"] = new[]
+        //        {
+        //            "Piece",
+        //            "Meter (m)",
+        //            "Kilogram (kg)",
+        //            "Bag",
+        //            "Sack",
+        //            "Roll"
+        //        },
 
-                ["Hardware & Tools"] = new[]
-                {
-                    "Piece",
-                    "Set",
-                    "Box",
-                    "Meter (m)",
-                    "Roll"
-                },
+        //        ["Hardware & Tools"] = new[]
+        //        {
+        //            "Piece",
+        //            "Set",
+        //            "Box",
+        //            "Meter (m)",
+        //            "Roll"
+        //        },
 
-                ["Household & Cleaning"] = new[]
-                {
-                    "Piece",
-                    "Pack",
-                    "Box",
-                    "Bottle (500 mL)",
-                    "Bottle (1 L)",
-                    "Liter (L)"
-                },
+        //        ["Household & Cleaning"] = new[]
+        //        {
+        //            "Piece",
+        //            "Pack",
+        //            "Box",
+        //            "Bottle (500 mL)",
+        //            "Bottle (1 L)",
+        //            "Liter (L)"
+        //        },
 
-                ["Personal Care"] = new[]
-                {
-                    "Piece",
-                    "Pack",
-                    "Sachet",
-                    "Tube",
-                    "Bottle (100 mL)",
-                    "Bottle (500 mL)"
-                },
+        //        ["Personal Care"] = new[]
+        //        {
+        //            "Piece",
+        //            "Pack",
+        //            "Sachet",
+        //            "Tube",
+        //            "Bottle (100 mL)",
+        //            "Bottle (500 mL)"
+        //        },
 
-                ["Electronics & Accessories"] = new[]
-                {
-                    "Piece",
-                    "Unit",
-                    "Set",
-                    "Box"
-                },
+        //        ["Electronics & Accessories"] = new[]
+        //        {
+        //            "Piece",
+        //            "Unit",
+        //            "Set",
+        //            "Box"
+        //        },
 
-                ["Stationery & Office"] = new[]
-                {
-                    "Piece",
-                    "Pack",
-                    "Box",
-                    "Ream",
-                    "Set"
-                },
+        //        ["Stationery & Office"] = new[]
+        //        {
+        //            "Piece",
+        //            "Pack",
+        //            "Box",
+        //            "Ream",
+        //            "Set"
+        //        },
 
-                ["Textiles & Fabric"] = new[]
-                {
-                    "Meter (m)",
-                    "Yard (yd)",
-                    "Roll",
-                    "Piece"
-                },
+        //        ["Textiles & Fabric"] = new[]
+        //        {
+        //            "Meter (m)",
+        //            "Yard (yd)",
+        //            "Roll",
+        //            "Piece"
+        //        },
 
-                ["Other / General Merchandise"] = new[]
-                {
-                    "Piece",
-                    "Pack",
-                    "Box",
-                    "Pair",
-                    "Set",
-                    "Gram (g)",
-                    "Kilogram (kg)",
-                    "Milliliter (mL)",
-                    "Liter (L)",
-                    "Meter (m)"
-                }
-            };
+        //        ["Other / General Merchandise"] = new[]
+        //        {
+        //            "Piece",
+        //            "Pack",
+        //            "Box",
+        //            "Pair",
+        //            "Set",
+        //            "Gram (g)",
+        //            "Kilogram (kg)",
+        //            "Milliliter (mL)",
+        //            "Liter (L)",
+        //            "Meter (m)"
+        //        }
+        //    };
 
         // =====================================================
         // FRONTEND STATE
@@ -195,6 +196,10 @@ namespace StatsTool.Views
 
         private bool _settingUpEditor;
 
+        private readonly List<DatabaseService.DailySale> _dailySales = new();
+
+        private readonly DateTime _currentWeekStart = GetWeekStart(DateTime.Today);
+
         private DateTime _previewWeekStart =>
             GetWeekStart(ReportingDatePicker.SelectedDate ?? DateTime.Today);
 
@@ -206,20 +211,34 @@ namespace StatsTool.Views
             InitializeComponent();
 
             ReportingDatePicker.SelectedDate = DateTime.Today;
-            LoadDatabaseProducts();
             RefreshProductPicker();
             QuantitySoldInput.Text = "0";
             AvailableStockInput.Text = SelectedProduct?.CurrentStock.ToString() ?? "0";
             PreviewWeekText.Text = FormatWeek(GetWeekStart(DateTime.Today));
         }
 
-        private void LoadDatabaseProducts()
+        private async Task LoadDatabaseProductsAsync()
         {
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+                return;
+
+            DateTime week = _previewWeekStart;
+            PreviewWeekText.Text = FormatWeek(_currentWeekStart);
             try
             {
-                if (MainWindow.CurrentUserId == null) return;
-                DateTime week = GetWeekStart(ReportingDatePicker.SelectedDate ?? DateTime.Today);
-                var records = DatabaseService.GetProducts(MainWindow.CurrentUserId, week);
+                //if (MainWindow.CurrentUserId == null) return;
+                //DateTime week = GetWeekStart(ReportingDatePicker.SelectedDate ?? DateTime.Today);
+                var (records, sales) = await Task.Run(() =>
+                {
+                    var prods = DatabaseService.GetProducts(userId, _currentWeekStart);
+                    var daily = DatabaseService.GetDailySales(userId);
+                    return (prods, daily);
+                });
+
+                _dailySales.Clear();
+                _dailySales.AddRange(sales);
+
                 _products.Clear();
 
                 foreach (var item in records)
@@ -249,11 +268,11 @@ namespace StatsTool.Views
         // PAGE LOADING AND RESPONSIVENESS
         // =====================================================
 
-        private void DailyEntryView_Loaded(
+        private async void DailyEntryView_Loaded(
             object sender,
             RoutedEventArgs e)
         {
-            LoadDatabaseProducts();
+            await LoadDatabaseProductsAsync();
             RefreshProductPicker();
             UpdateResponsiveLayout(ActualWidth);
             UpdateSelectedProductDetails();
@@ -351,13 +370,13 @@ namespace StatsTool.Views
             object sender,
             SelectionChangedEventArgs e)
         {
-            if (IsLoaded)
+            if (!IsLoaded)
             {
-                LoadDatabaseProducts();
-                RefreshProductPicker();
-                UpdateSelectedProductDetails();
-                PreviewCurrentEntry();
+                return;
+                //RefreshProductPicker();
             }
+            UpdateSelectedProductDetails();
+            PreviewCurrentEntry();
         }
 
         private static DateTime GetWeekStart(DateTime date)
@@ -547,7 +566,7 @@ namespace StatsTool.Views
         // SAVE DAILY ENTRY
         // =====================================================
 
-        private void SaveEntryButton_Click(
+        private async void SaveEntryButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -565,7 +584,7 @@ namespace StatsTool.Views
                     MainWindow.CurrentUserId, product.DatabaseId,
                     date, quantity, closingStock);
 
-                LoadDatabaseProducts();
+                await LoadDatabaseProductsAsync();
                 RefreshProductPicker();
                 ProductComboBox.SelectedItem =
                     _products.FirstOrDefault(x => x.DatabaseId == product.DatabaseId);
@@ -585,7 +604,7 @@ namespace StatsTool.Views
         // BATCH IMPORT
         // =====================================================
 
-        private void LoadBatchFileButton_Click(
+        private async void LoadBatchFileButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -601,8 +620,8 @@ namespace StatsTool.Views
 
             try
             {
-                if (MainWindow.CurrentUserId == null)
-                    throw new InvalidOperationException("No signed-in account.");
+                string userId = MainWindow.CurrentUserId
+                    ?? throw new InvalidOperationException("No signed-in account.");
 
                 string[] lines = System.IO.File.ReadAllLines(dialog.FileName);
                 if (lines.Length < 2)
@@ -639,16 +658,19 @@ namespace StatsTool.Views
                     parsedRows.Add((values[idColumn], date, quantity, stock));
                 }
 
-                foreach (var row in parsedRows)
-                    DatabaseService.SaveDailySale(MainWindow.CurrentUserId,
-                        row.Id, row.Date, row.Quantity, row.Stock);
+                //foreach (var row in parsedRows)
+                await Task.Run(() =>
+                {
+                    foreach (var row in parsedRows)
+                        DatabaseService.SaveDailySale(userId, row.Id, row.Date, row.Quantity, row.Stock);
+                });
 
                 _selectedBatchFile = dialog.FileName;
                 BatchFileInfoText.Text = $"Imported {parsedRows.Count} daily record(s): " +
                     System.IO.Path.GetFileName(dialog.FileName);
                 BatchFileInfoText.Visibility = Visibility.Visible;
 
-                LoadDatabaseProducts();
+                await LoadDatabaseProductsAsync();
                 RefreshProductPicker();
                 UpdateSelectedProductDetails();
                 PreviewCurrentEntry();
@@ -671,7 +693,7 @@ namespace StatsTool.Views
             _settingUpEditor = true;
 
             EditorCategoryComboBox.ItemsSource =
-                CategoryUnits.Keys.ToList();
+                DatabaseService.CategoryUnits.Keys.ToList();
 
             EditorCategoryComboBox.SelectedItem = category;
 
@@ -700,7 +722,7 @@ namespace StatsTool.Views
                 EditorCategoryComboBox.SelectedItem as string;
 
             if (category == null ||
-                !CategoryUnits.TryGetValue(
+                !DatabaseService.CategoryUnits.TryGetValue(
                     category,
                     out string[]? units))
             {
@@ -785,7 +807,7 @@ namespace StatsTool.Views
         // SAVE PRODUCT
         // =====================================================
 
-        private void SaveProductEditorButton_Click(
+        private async void SaveProductEditorButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -827,7 +849,7 @@ namespace StatsTool.Views
                 ProductEditorOverlay.Visibility = Visibility.Collapsed;
                 string? selectedId = _editingProduct?.DatabaseId;
                 _editingProduct = null;
-                LoadDatabaseProducts();
+                await LoadDatabaseProductsAsync();
                 RefreshProductPicker();
                 if (selectedId != null)
                     ProductComboBox.SelectedItem = _products.FirstOrDefault(x => x.DatabaseId == selectedId);

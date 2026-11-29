@@ -1,5 +1,6 @@
 using System;
 using System.Net.Mail;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -104,16 +105,29 @@ namespace StatsTool.Views
         {
             InitializeComponent();
 
+            UsernameTextBox.Text = "";
+            EmailTextBox.Text = "";
             PasswordHint.Visibility = Visibility.Visible;
-            LoadAccount();
+            Loaded += SettingsView_Loaded;
         }
 
-        private void LoadAccount()
+        private async void SettingsView_Loaded(object sender, RoutedEventArgs e)
         {
+            await LoadAccountAsync();
+        }
+
+        private async Task LoadAccountAsync()
+        {
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                ShowStatus("No signed-in account found.", true);
+                return;
+            }
+
             try
             {
-                if (MainWindow.CurrentUserId == null) return;
-                var account = DatabaseService.GetAccount(MainWindow.CurrentUserId);
+                var account = await Task.Run(() => DatabaseService.GetAccount(userId));
                 UsernameTextBox.Text = account.Name;
                 EmailTextBox.Text = account.Email;
             }
@@ -141,12 +155,13 @@ namespace StatsTool.Views
         // SAVE ACCOUNT CHANGES
         // =============================================================
 
-        private void SaveChangesButton_Click(
+        private async void SaveChangesButton_Click(
             object sender,
             RoutedEventArgs e)
         {
             string name = UsernameTextBox.Text.Trim();
             string email = EmailTextBox.Text.Trim();
+            string newPassword = NewPasswordBox.Password;
 
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -160,24 +175,33 @@ namespace StatsTool.Views
                 return;
             }
 
-            if (!string.IsNullOrEmpty(NewPasswordBox.Password) &&
+            if (!string.IsNullOrEmpty(newPassword) &&
                 NewPasswordBox.Password.Length < 8)
             {
                 ShowStatus("New password must contain at least 8 characters.", true);
                 return;
             }
 
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                ShowStatus("No signed-in account.", true);
+                return;
+            }
+
+            SaveChangesButton.IsEnabled = false;
             try
             {
-                if (MainWindow.CurrentUserId == null)
-                    throw new InvalidOperationException("No signed-in account.");
+                string? passwordToSave = string.IsNullOrWhiteSpace(newPassword) ? null : newPassword;
 
-                DatabaseService.UpdateAccount(
-                    MainWindow.CurrentUserId,
-                    name,
-                    email,
-                    string.IsNullOrWhiteSpace(NewPasswordBox.Password)
-                        ? null : NewPasswordBox.Password);
+                await Task.Run(() => DatabaseService.UpdateAccount(userId,name,email,passwordToSave));
+
+                MainWindow.SetCurrentUser(new DatabaseService.Account
+                {
+                    Id = userId,
+                    Name = name,
+                    Email = email
+                });
 
                 NewPasswordBox.Clear();
                 PasswordHint.Visibility = Visibility.Visible;
@@ -187,9 +211,13 @@ namespace StatsTool.Views
             {
                 ShowStatus("Could not save changes: " + ex.Message, true);
             }
+            finally
+            {
+                SaveChangesButton.IsEnabled = true;
+            }
         }
 
-        private void DeleteAccountButton_Click(
+        private async void DeleteAccountButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -200,20 +228,32 @@ namespace StatsTool.Views
                 MessageBoxImage.Warning,
                 MessageBoxResult.No);
 
-            if (result != MessageBoxResult.Yes) return;
+            if (result != MessageBoxResult.Yes)
+                return;
 
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                ShowStatus("No signed-in account.", true);
+                return;
+            }
+
+            DeleteAccountButton.IsEnabled = false;
             try
             {
-                if (MainWindow.CurrentUserId == null)
-                    throw new InvalidOperationException("No signed-in account.");
+                await Task.Run(() => DatabaseService.DeleteAccount(userId));
 
-                DatabaseService.DeleteAccount(MainWindow.CurrentUserId);
+                SessionService.ClearRememberedLogin();
                 MainWindow.ClearCurrentUser();
                 (Window.GetWindow(this) as MainWindow)?.ShowLogin();
             }
             catch (Exception ex)
             {
                 ShowStatus("Could not delete account: " + ex.Message, true);
+            }
+            finally
+            {
+                DeleteAccountButton.IsEnabled = true;
             }
         }
 

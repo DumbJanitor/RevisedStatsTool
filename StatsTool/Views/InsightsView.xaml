@@ -419,7 +419,7 @@
                 <!-- RECORDED WEEK COUNT -->
 
                 <TextBlock x:Name="RecordedWeeksText"
-                           Text="6 recorded weeks"
+                           Text="0 recorded weeks"
                            FontSize="14"
                            Foreground="{StaticResource InInk}"
                            VerticalAlignment="Center"
@@ -496,7 +496,7 @@
 
                             <TextBlock
                                 x:Name="SummarySubtitle"
-                                Text="Weekly units sold by product · 6 recorded weeks"
+                                Text="Weekly units sold by product"
                                 Foreground="{StaticResource InBlue}"
                                 FontSize="15"
                                 Margin="0,0,0,12"/>
@@ -586,7 +586,7 @@
 
                             <TextBlock
                                 x:Name="TrendTitle"
-                                Text="Weekly Sales Trend — Rice 5kg"
+                                Text="Weekly Sales Trend"
                                 Style="{StaticResource InSectionTitle}"
                                 TextWrapping="Wrap"/>
 
@@ -608,7 +608,7 @@
                                 <TextBlock
                                     x:Name="YAxisLabel"
                                     Grid.Column="0"
-                                    Text="Bags sold"
+                                    Text="Units sold"
                                     LayoutTransform="{StaticResource InAxisRotation}"
                                     Foreground="{StaticResource InInk}"
                                     HorizontalAlignment="Center"
@@ -648,14 +648,14 @@
 
                         <TextBlock
                             x:Name="InterpretationProduct"
-                            Text="Rice 5kg"
+                            Text="-"
                             FontSize="23"
                             FontWeight="Bold"
                             Foreground="{StaticResource InInk}"/>
 
                         <TextBlock
                             x:Name="InterpretationWeeks"
-                            Text="Based on 6 recorded weeks"
+                            Text="No recorded weeks"
                             FontSize="13"
                             Foreground="#596D94"
                             Margin="0,0,0,10"/>
@@ -674,7 +674,7 @@
 
                         <TextBlock
                             x:Name="AverageSalesText"
-                            Text="46 bags/week"
+                            Text="-"
                             FontSize="26"
                             FontWeight="Bold"
                             Foreground="{StaticResource InTeal}"
@@ -753,7 +753,8 @@
                             CornerRadius="15"
                             HorizontalAlignment="Left"
                             Padding="12,5"
-                            Margin="0,0,0,5">
+                            Margin="0,0,0,5"
+                            Visibility="Collapsed">
 
                             <TextBlock
                                 x:Name="StockStatusText"

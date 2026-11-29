@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using StatsTool.Views;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -11,7 +12,7 @@ namespace StatsTool.Data
     {
         private static string ConnectionString =>
             Environment.GetEnvironmentVariable("STATSTOOL_SQL")
-            ?? "Server=ANDREI-LP;Database=SaleScope;Trusted_Connection=True;TrustServerCertificate=True;";
+            ?? "Server=ASHICBAN;Database=SaleScope;Trusted_Connection=True;TrustServerCertificate=True;";
 
         private static SqlConnection Open()
         {
@@ -99,6 +100,80 @@ namespace StatsTool.Data
             return null;
         }
 
+        public static DashboardSnapshot GetDashboardSnapshot(string userId)
+        {
+            var snapshot = new DashboardSnapshot();
+            var products = GetProducts(userId);
+            var weeks = GetWeeklySales(userId);
+
+            DateTime currentWeek = weeks.Count > 0
+                ? weeks.Max(x => x.WeekStart)
+                : GetWeekStart(DateTime.Today);
+
+            var currentRows = weeks
+                .Where(x => x.WeekStart == currentWeek)
+                .ToList();
+
+            snapshot.WeekRange = $"{currentWeek:MMM d}–{currentWeek.AddDays(6):MMM d, yyyy}";
+            snapshot.TotalUnits = currentRows.Sum(x => x.Quantity);
+
+            // Count distinct products with positive sales (> 0)
+            snapshot.ProductCount = currentRows
+                .Where(x => x.Quantity > 0)
+                .Select(x => x.ProductId)
+                .Distinct()
+                .Count();
+
+            snapshot.SalesRows = currentRows
+                .Where(x => x.Quantity > 0)
+                .OrderByDescending(x => x.Quantity)
+                .Take(5)
+                .Select(x => new DashboardSalesRow
+                {
+                    Product = x.ProductName,
+                    Units = x.Quantity
+                })
+                .ToList();
+
+            // Flag products where current stock is below historical weekly average
+            var flagged = new List<DashboardStockFlag>();
+            foreach (var product in products)
+            {
+                var history = weeks.Where(x => x.ProductId == product.Id).ToList();
+                if (history.Count == 0)
+                    continue;
+
+                double average = history.Average(x => x.Quantity);
+                if (product.CurrentStock < average)
+                {
+                    flagged.Add(new DashboardStockFlag
+                    {
+                        Product = product.Name,
+                        CurrentStock = product.CurrentStock,
+                        WeeklyAverage = average
+                    });
+                }
+            }
+
+            // Prioritize most urgent shortages first and cap at 4 rows to fit the card cleanly
+            snapshot.StockFlags = flagged
+                .OrderBy(f => f.WeeklyAverage > 0 ? f.CurrentStock / f.WeeklyAverage : 0)
+                .Take(4)
+                .ToList();
+
+            snapshot.WeeklyTrend = weeks
+                .GroupBy(x => x.WeekStart)
+                .OrderBy(x => x.Key)
+                .TakeLast(6)
+                .Select(g => new DashboardWeeklyPoint
+                {
+                    WeekLabel = g.Key.ToString("MMM d"),
+                    Units = g.Sum(x => x.Quantity)
+                })
+                .ToList();
+
+            return snapshot;
+        }
         public static void Register(string name, string email, string password)
         {
             using var connection = Open();
@@ -113,6 +188,14 @@ namespace StatsTool.Data
                         throw new InvalidOperationException("That email address is already registered.");
                 }
 
+                using (var existsName = new SqlCommand(
+                    "SELECT COUNT(*) FROM [User] WHERE U_Name=@name", connection, transaction))
+                {
+                    existsName.Parameters.Add("@name", SqlDbType.VarChar, 255).Value = name;
+                    if ((int)existsName.ExecuteScalar()! > 0)
+                        throw new InvalidOperationException("That username is already taken.");
+                }
+
                 string id = NextId(connection, transaction, "[User]", "U_ID", "U");
                 using var command = new SqlCommand(
                     "INSERT INTO [User] (U_ID,U_Email,U_Password,U_Name,U_Role) VALUES (@id,@email,@password,@name,@role)",
@@ -124,6 +207,11 @@ namespace StatsTool.Data
                 command.Parameters.Add("@role", SqlDbType.VarChar, 30).Value = "Client";
                 command.ExecuteNonQuery();
                 transaction.Commit();
+            }
+            catch (SqlException ex) when (ex.Number == 2627 || ex.Number == 2601)
+            {
+                transaction.Rollback();
+                throw new InvalidOperationException("An account with that email or username already exists.");
             }
             catch { transaction.Rollback(); throw; }
         }
@@ -142,6 +230,25 @@ namespace StatsTool.Data
         public static void UpdateAccount(string userId, string name, string email, string? newPassword)
         {
             using var connection = Open();
+
+            using (var checkUser = new SqlCommand(
+                "SELECT COUNT(*) FROM [User] WHERE U_Name=@name AND U_ID<>@id", connection))
+            {
+                checkUser.Parameters.Add("@name", SqlDbType.VarChar, 255).Value = name;
+                checkUser.Parameters.Add("@id", SqlDbType.VarChar, 255).Value = userId;
+                if (Convert.ToInt32(checkUser.ExecuteScalar()) > 0)
+                    throw new InvalidOperationException("That username is already taken.");
+            }
+
+            using (var checkEmail = new SqlCommand(
+                "SELECT COUNT(*) FROM [User] WHERE U_Email=@email AND U_ID<>@id", connection))
+            {
+                checkEmail.Parameters.Add("@email", SqlDbType.VarChar, 255).Value = email;
+                checkEmail.Parameters.Add("@id", SqlDbType.VarChar, 255).Value = userId;
+                if (Convert.ToInt32(checkEmail.ExecuteScalar()) > 0)
+                    throw new InvalidOperationException("That email address is already in use.");
+            }
+
             string sql = string.IsNullOrWhiteSpace(newPassword)
                 ? "UPDATE [User] SET U_Name=@name,U_Email=@email WHERE U_ID=@id"
                 : "UPDATE [User] SET U_Name=@name,U_Email=@email,U_Password=@password WHERE U_ID=@id";
@@ -151,9 +258,14 @@ namespace StatsTool.Data
             command.Parameters.Add("@email", SqlDbType.VarChar, 255).Value = email;
             if (!string.IsNullOrWhiteSpace(newPassword))
                 command.Parameters.Add("@password", SqlDbType.VarChar, 255).Value = HashPassword(newPassword);
-            try { command.ExecuteNonQuery(); }
+
+            try 
+            { 
+                if(command.ExecuteNonQuery() == 0)
+                    throw new InvalidOperationException("Account not found.");
+            }
             catch (SqlException ex) when (ex.Number == 2627 || ex.Number == 2601)
-            { throw new InvalidOperationException("That email address is already in use."); }
+            { throw new InvalidOperationException("That username or email address is already in use."); }
         }
 
         public static void DeleteAccount(string userId)
@@ -193,29 +305,57 @@ namespace StatsTool.Data
             }
         }
 
+        public static readonly IReadOnlyDictionary<string, string[]> CategoryUnits =
+    new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Beverages"] = new[] { "Bottle (250 mL)", "Bottle (500 mL)", "Bottle (1 L)", "Can (330 mL)", "Can (500 mL)", "Carton (1 L)", "Milliliter (mL)", "Liter (L)" },
+        ["Cooking Oils & Liquids"] = new[] { "Bottle (250 mL)", "Bottle (500 mL)", "Bottle (1 L)", "Can (1 L)", "Milliliter (mL)", "Liter (L)" },
+        ["Grains & Dry Goods"] = new[] { "Gram (g)", "Kilogram (kg)", "Bag (1 kg)", "Bag (5 kg)", "Sack (25 kg)", "Pack" },
+        ["Packaged Food & Snacks"] = new[] { "Piece", "Pack", "Box", "Can", "Sachet", "Bag" },
+        ["Fresh Produce"] = new[] { "Piece", "Bunch", "Gram (g)", "Kilogram (kg)", "Pack", "Crate" },
+        ["Meat & Seafood"] = new[] { "Gram (g)", "Kilogram (kg)", "Pack", "Tray" },
+        ["Clothing & Footwear"] = new[] { "Piece", "Pair", "Set", "Pack" },
+        ["Construction Materials"] = new[] { "Piece", "Meter (m)", "Kilogram (kg)", "Bag", "Sack", "Roll" },
+        ["Hardware & Tools"] = new[] { "Piece", "Set", "Box", "Meter (m)", "Roll" },
+        ["Household & Cleaning"] = new[] { "Piece", "Pack", "Box", "Bottle (500 mL)", "Bottle (1 L)", "Liter (L)" },
+        ["Personal Care"] = new[] { "Piece", "Pack", "Sachet", "Tube", "Bottle (100 mL)", "Bottle (500 mL)" },
+        ["Electronics & Accessories"] = new[] { "Piece", "Unit", "Set", "Box" },
+        ["Stationery & Office"] = new[] { "Piece", "Pack", "Box", "Ream", "Set" },
+        ["Textiles & Fabric"] = new[] { "Meter (m)", "Yard (yd)", "Roll", "Piece" },
+        ["Other / General Merchandise"] = new[] { "Piece", "Pack", "Box", "Pair", "Set", "Gram (g)", "Kilogram (kg)", "Milliliter (mL)", "Liter (L)", "Meter (m)" }
+    };
+
+        public static void ValidateCategoryAndUnit(string category, string unit)
+        {
+            if (string.IsNullOrWhiteSpace(category) || !CategoryUnits.TryGetValue(category.Trim(), out var allowedUnits))
+                throw new InvalidOperationException($"Invalid product category: '{category}'.");
+
+            if (string.IsNullOrWhiteSpace(unit) || !allowedUnits.Contains(unit.Trim(), StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Selling unit '{unit}' is not valid for category '{category}'.");
+        }
         public static List<Product> GetProducts(string userId, DateTime? weekStart = null)
         {
             DateTime monday = weekStart ?? GetWeekStart(DateTime.Today);
             using var connection = Open();
             using var command = new SqlCommand(@"
-SELECT i.I_ID,ISNULL(i.I_ProductName,''),ISNULL(i.I_Category,''),ISNULL(i.I_Unit,''),
-       ISNULL(i.I_DateAdded,CONVERT(date,GETDATE())),
-       ISNULL(w.WeekUnits,0),
-       ISNULL(lastSale.S_DailyStock,0),
-       lastSale.S_Date
-FROM Inventory i
-OUTER APPLY (
-    SELECT SUM(s.S_Quantity) AS WeekUnits
-    FROM Sales s
-    WHERE s.I_ID=i.I_ID AND s.S_Date>=@week AND s.S_Date<DATEADD(day,7,@week)
-) w
-OUTER APPLY (
-    SELECT TOP 1 s.S_DailyStock,s.S_Date
-    FROM Sales s WHERE s.I_ID=i.I_ID
-    ORDER BY s.S_Date DESC
-) lastSale
-WHERE i.U_ID=@user
-ORDER BY i.I_ProductName;", connection);
+            SELECT i.I_ID,ISNULL(i.I_ProductName,''),ISNULL(i.I_Category,''),ISNULL(i.I_Unit,''),
+            ISNULL(i.I_DateAdded,CONVERT(date,GETDATE())),
+            ISNULL(w.WeekUnits,0),
+            ISNULL(lastSale.S_DailyStock,0),
+            lastSale.S_Date
+            FROM Inventory i
+            OUTER APPLY (
+            SELECT SUM(s.S_Quantity) AS WeekUnits
+            FROM Sales s
+            WHERE s.I_ID=i.I_ID AND s.S_Date>=@week AND s.S_Date<DATEADD(day,7,@week)
+            ) w
+            OUTER APPLY (
+            SELECT TOP 1 s.S_DailyStock,s.S_Date
+            FROM Sales s WHERE s.I_ID=i.I_ID
+            ORDER BY s.S_Date DESC
+            ) lastSale
+            WHERE i.U_ID=@user
+            ORDER BY i.I_ProductName;", connection);
             command.Parameters.Add("@week", SqlDbType.Date).Value = monday;
             command.Parameters.Add("@user", SqlDbType.VarChar, 255).Value = userId;
             var result = new List<Product>();
@@ -236,6 +376,16 @@ ORDER BY i.I_ProductName;", connection);
 
         public static string SaveProduct(string userId, string? productId, string name, string category, string unit, DateTime dateAdded)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new InvalidOperationException("Product name is required.");
+
+            ValidateCategoryAndUnit(category, unit);
+
+            name = name.Trim();
+            category = category.Trim();
+            unit = unit.Trim();
+
+
             using var connection = Open();
             if (string.IsNullOrWhiteSpace(productId))
             {

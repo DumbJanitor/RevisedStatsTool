@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using StatsTool.Data;
@@ -12,6 +13,18 @@ namespace StatsTool.Views
         public LoginView()
         {
             InitializeComponent();
+            LoadSavedSession();
+        }
+
+        private void LoadSavedSession()
+        {
+            string? savedLogin = SessionService.LoadRememberedLogin();
+            if (!string.IsNullOrWhiteSpace(savedLogin))
+            {
+                UsernameTextBox.Text = savedLogin;
+                RememberMeCheckBox.IsChecked = true;
+                PasswordInput.Focus();
+            }
         }
 
         // =====================================================
@@ -96,6 +109,9 @@ namespace StatsTool.Views
                 return;
             }
 
+            LoginButton.IsEnabled = false;
+            LoginButton.Content = "Logging in...";
+
             // =================================================
             // DATABASE AUTHENTICATION
             // =================================================
@@ -119,12 +135,19 @@ namespace StatsTool.Views
                     ShowError("Incorrect email/name or password.");
                     return;
                 }
+                // Persist or clear Remember Me preference (never store password)
+                bool rememberMe = RememberMeCheckBox.IsChecked == true;
+                SessionService.SaveRememberedLogin(rememberMe, login);
 
-                                // LOGIN SUCCESSFUL:
-                                // Retrieve the authenticated user's details.
-                                // Navigate to Dashboard after successful login.
-                                // LOGIN FAILED:
-                                // Email or password does not match.
+                // Clear password fields from memory before navigating away
+                PasswordInput.Clear();
+                VisiblePasswordTextBox.Clear();
+
+                // LOGIN SUCCESSFUL:
+                // Retrieve the authenticated user's details.
+                // Navigate to Dashboard after successful login.
+                // LOGIN FAILED:
+                // Email or password does not match.
                 MainWindow.SetCurrentUser(account);
                 GetMainWindow()?.ShowDashboard();
             }
@@ -133,6 +156,11 @@ namespace StatsTool.Views
                 // DATABASE ERROR:
                 // Display an error if the database connection fails.
                 ShowError("Database connection failed: " + ex.Message);
+            }
+            finally
+            {
+                LoginButton.IsEnabled = true;
+                LoginButton.Content = "Login";
             }
         }
 

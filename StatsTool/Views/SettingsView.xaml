@@ -273,7 +273,6 @@
                         <TextBox x:Name="UsernameTextBox"
                                  Grid.Row="0"
                                  Grid.Column="1"
-                                 Text="admin_store"
                                  MaxLength="100"
                                  Style="{StaticResource SetTextBox}"/>
 
@@ -305,7 +304,6 @@
                         <TextBox x:Name="EmailTextBox"
                                  Grid.Row="0"
                                  Grid.Column="1"
-                                 Text="admin@example.com"
                                  MaxLength="254"
                                  Style="{StaticResource SetTextBox}"/>
 

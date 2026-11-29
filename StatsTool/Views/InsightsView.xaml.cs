@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -56,6 +57,8 @@ namespace StatsTool.Views
             public int RecordedWeeks { get; set; }
             public int Total { get; set; }
             public double Mean { get; set; }
+
+            public double OverallMean { get; set; }
             public double Median { get; set; }
             public int Range { get; set; }
             public double StandardDeviation { get; set; }
@@ -68,6 +71,13 @@ namespace StatsTool.Views
         {
             public DateTime WeekStart { get; set; }
             public int Units { get; set; }
+        }
+
+        private sealed class ProductFilterOption
+        {
+            public string? ProductId { get; init; }
+            public string Label { get; init; } = "";
+            public override string ToString() => Label;
         }
 
         private sealed class PreviewProduct
@@ -114,7 +124,7 @@ namespace StatsTool.Views
 
         private StatisticsRow? _focusedRow;
 
-        private string _focusedProductId = "rice-5kg";
+        private string _focusedProductId = "";
 
         private bool _settingTable;
 
@@ -138,45 +148,56 @@ namespace StatsTool.Views
         public InsightsView()
         {
             InitializeComponent();
+            ClearResults();
+            Loaded += InsightsView_Loaded;
+        }
 
-            LoadDatabaseData();
+        private async void InsightsView_Loaded(object sender, RoutedEventArgs e)
+        {
+            await LoadDatabaseDataAsync();
 
-            ProductComboBox.Items.Add("All Products");
+            ProductComboBox.Items.Clear();
+            ProductComboBox.Items.Add(new ProductFilterOption
+            {
+                ProductId = null,
+                Label = "All Products"
+            });
+
+            bool hasDuplicateNames = _products
+                .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .Any(g => g.Count() > 1);
 
             foreach (PreviewProduct product in _products)
             {
-                ProductComboBox.Items.Add(product.Name);
+                string label = hasDuplicateNames && !string.IsNullOrWhiteSpace(product.SellingUnits)
+                    ? $"{product.Name} — {product.SellingUnits}"
+                    : product.Name;
+
+                ProductComboBox.Items.Add(new ProductFilterOption
+                {
+                    ProductId = product.Id,
+                    Label = label
+                });
             }
 
             ProductComboBox.SelectedIndex = 0;
 
-            // FRONTEND:
-            // Both boundaries use actual recorded Monday-Sunday weeks,
-            // matching the Comparisons page.
-            //
-            // BACKEND:
-            // Replace _sampleWeeks with available recorded weeks
-            // returned by the statistics service.
-            //
-            // DATABASE:
-            // Supply the account's recorded reporting-week starts.
+            FromWeekComboBox.Items.Clear();
+            ThroughWeekComboBox.Items.Clear();
 
-            foreach (DateTime weekStart in
-                     _recordedWeeks.OrderBy(date => date))
+            foreach (DateTime weekStart in _recordedWeeks.OrderBy(date => date))
             {
-                FromWeekComboBox.Items.Add(
-                    new ComboBoxItem
-                    {
-                        Content = FormatWeek(weekStart),
-                        Tag = weekStart
-                    });
+                FromWeekComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = FormatWeek(weekStart),
+                    Tag = weekStart
+                });
 
-                ThroughWeekComboBox.Items.Add(
-                    new ComboBoxItem
-                    {
-                        Content = FormatWeek(weekStart),
-                        Tag = weekStart
-                    });
+                ThroughWeekComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = FormatWeek(weekStart),
+                    Tag = weekStart
+                });
             }
 
             if (_recordedWeeks.Count > 0)
@@ -192,41 +213,36 @@ namespace StatsTool.Views
             }
         }
 
-        // ============================================================
-        // SAMPLE DATA - UNCHANGED
-        // ============================================================
-
-        private void LoadDatabaseData()
+        private async Task LoadDatabaseDataAsync()
         {
-            // FRONTEND:
-            // These sample records match the approved wireframe.
-            //
-            // BACKEND:
-            // Replace the sample source with saved records from
-            // the statistics service.
-            //
-            // DATABASE:
-            // Return grouped quantities by product ID and week.
-            //
-            // Weekly totals:
-            // 213, 227, 245, 258, 270, 284
             _products.Clear();
             _recordedWeeks.Clear();
 
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+                return;
+
             try
             {
-                if (MainWindow.CurrentUserId == null) return;
+                var (productRows, weeklyRows) = await Task.Run(() =>
+                {
+                    var prods = DatabaseService.GetProducts(userId);
+                    var weeks = DatabaseService.GetWeeklySales(userId);
+                    return (prods, weeks);
+                });
 
-                var productRows = DatabaseService.GetProducts(MainWindow.CurrentUserId);
-                var weeklyRows = DatabaseService.GetWeeklySales(MainWindow.CurrentUserId);
-                _recordedWeeks.AddRange(weeklyRows.Select(x => x.WeekStart).Distinct().OrderBy(x => x));
+                _recordedWeeks.AddRange(
+                    weeklyRows.Select(x => x.WeekStart).Distinct().OrderBy(x => x));
 
                 foreach (var product in productRows)
                 {
-                    var rows = weeklyRows.Where(x => x.ProductId == product.Id)
-                        .OrderBy(x => x.WeekStart).ToList();
+                    var rows = weeklyRows
+                        .Where(x => x.ProductId == product.Id)
+                        .OrderBy(x => x.WeekStart)
+                        .ToList();
 
-                    if (rows.Count == 0) continue;
+                    if (rows.Count == 0)
+                        continue;
 
                     _products.Add(new PreviewProduct(
                         product.Id,
@@ -245,6 +261,61 @@ namespace StatsTool.Views
                 ShowStatus("Could not load insights data: " + ex.Message);
             }
         }
+
+
+        // ============================================================
+        // SAMPLE DATA - UNCHANGED
+        // ============================================================
+
+        //private void LoadDatabaseData()
+        //{
+        //    // FRONTEND:
+        //    // These sample records match the approved wireframe.
+        //    //
+        //    // BACKEND:
+        //    // Replace the sample source with saved records from
+        //    // the statistics service.
+        //    //
+        //    // DATABASE:
+        //    // Return grouped quantities by product ID and week.
+        //    //
+        //    // Weekly totals:
+        //    // 213, 227, 245, 258, 270, 284
+        //    _products.Clear();
+        //    _recordedWeeks.Clear();
+
+        //    try
+        //    {
+        //        if (MainWindow.CurrentUserId == null) return;
+
+        //        var productRows = DatabaseService.GetProducts(MainWindow.CurrentUserId);
+        //        var weeklyRows = DatabaseService.GetWeeklySales(MainWindow.CurrentUserId);
+        //        _recordedWeeks.AddRange(weeklyRows.Select(x => x.WeekStart).Distinct().OrderBy(x => x));
+
+        //        foreach (var product in productRows)
+        //        {
+        //            var rows = weeklyRows.Where(x => x.ProductId == product.Id)
+        //                .OrderBy(x => x.WeekStart).ToList();
+
+        //            if (rows.Count == 0) continue;
+
+        //            _products.Add(new PreviewProduct(
+        //                product.Id,
+        //                product.Name,
+        //                product.Unit,
+        //                product.CurrentStock,
+        //                rows.Select(x => x.WeekStart).ToArray(),
+        //                rows.Select(x => x.Quantity).ToArray()));
+        //        }
+
+        //        if (_products.Count > 0)
+        //            _focusedProductId = _products[0].Id;
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        ShowStatus("Could not load insights data: " + ex.Message);
+        //    }
+        //}
 
         // ============================================================
         // RECORDED REPORTING-WEEK RANGE
@@ -414,7 +485,7 @@ namespace StatsTool.Views
         }
 
         // ============================================================
-        // DESCRIPTIVE STATISTICS - UNCHANGED
+        // DESCRIPTIVE STATISTICS
         // ============================================================
 
         private static StatisticsRow CalculateStatistics(
@@ -463,6 +534,10 @@ namespace StatsTool.Views
             double mean =
                 (double)total / count;
 
+            double overallMean = product.Sales.Count > 0
+                ? product.Sales.Values.Average()
+                : mean;
+
             double median =
                 count % 2 == 1
                     ? values[count / 2]
@@ -485,6 +560,7 @@ namespace StatsTool.Views
                 RecordedWeeks = count,
                 Total = total,
                 Mean = mean,
+                OverallMean = overallMean,
                 Median = median,
                 Range = range,
                 StandardDeviation = Math.Sqrt(variance),
@@ -493,7 +569,7 @@ namespace StatsTool.Views
         }
 
         // ============================================================
-        // SELECTED PRODUCT INTERPRETATION - UNCHANGED
+        // SELECTED PRODUCT INTERPRETATION
         // ============================================================
 
         private void SummaryTable_SelectionChanged(
@@ -514,6 +590,10 @@ namespace StatsTool.Views
         {
             _focusedRow = row;
             _focusedProductId = row.ProductId;
+
+            string unitSuffix = string.IsNullOrWhiteSpace(row.SellingUnits)
+                ? "units"
+                : row.SellingUnits;
 
             InterpretationProduct.Text =
                 row.ProductName;
@@ -890,6 +970,7 @@ namespace StatsTool.Views
                 "No recorded data in the selected period";
 
             TrendTitle.Text = "Weekly Sales Trend";
+            YAxisLabel.Text = "Units sold";
             TrendCanvas.Children.Clear();
 
             InterpretationProduct.Text = "—";
@@ -945,5 +1026,7 @@ namespace StatsTool.Views
         {
             return new SolidColorBrush(Color.FromRgb(r, g, b));
         }
+
+
     }
 }

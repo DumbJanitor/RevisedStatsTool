@@ -1,22 +1,25 @@
+using StatsTool.Data;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using StatsTool.Data;
 
 namespace StatsTool.Views
 {
     public partial class ComparisonsView : UserControl
     {
-        private readonly Dictionary<DateTime, Dictionary<string, int>> _weeklySales =
-            new Dictionary<DateTime, Dictionary<string, int>>();
+        //private readonly Dictionary<DateTime, Dictionary<string, int>> _weeklySales =
+        //    new Dictionary<DateTime, Dictionary<string, int>>();
+        private ComparisonsService.ComparisonsDataset _dataset = new();
 
         private bool _initializing = true;
 
         private static readonly Brush InkBrush = MakeBrush(11, 23, 56);
+        private static readonly Brush MutedBrush = MakeBrush(110, 125, 155);
         private static readonly Brush PositiveBrush = MakeBrush(4, 153, 111);
         private static readonly Brush NegativeBrush = MakeBrush(191, 70, 62);
         private static readonly Brush NeutralBrush = MakeBrush(11, 23, 56);
@@ -27,8 +30,9 @@ namespace StatsTool.Views
         public ComparisonsView()
         {
             InitializeComponent();
-
-            LoadDatabaseWeeks();
+            ClearResults();
+            Loaded += ComparisonsView_Loaded;
+            //LoadDatabaseWeeks();
 
             // FRONTEND:
             // Populate Current Week with recorded Monday-Sunday weeks.
@@ -41,8 +45,35 @@ namespace StatsTool.Views
             // DATABASE:
             // Provide account-scoped recorded week-start dates.
 
-            foreach (DateTime weekStart in _weeklySales.Keys
-                         .OrderByDescending(date => date))
+            //foreach (DateTime weekStart in _weeklySales.Keys
+            //             .OrderByDescending(date => date))
+            //{
+            //    CurrentWeekComboBox.Items.Add(new ComboBoxItem
+            //    {
+            //        Content = FormatWeek(weekStart),
+            //        Tag = weekStart
+            //    });
+            //}
+
+            //if (CurrentWeekComboBox.Items.Count > 0)
+            //    CurrentWeekComboBox.SelectedIndex = 0;
+
+            //_initializing = false;
+
+            //RefreshComparisonWeekOptions();
+            //if (CurrentWeekComboBox.Items.Count > 0)
+            //    CompareSelectedWeeks();
+            //else
+            //    ShowStatus("No saved sales weeks are available yet.");
+        }
+
+        private async void ComparisonsView_Loaded(object sender, RoutedEventArgs e)
+        {
+            _initializing = true;
+            await LoadDatabaseWeeksAsync();
+
+            CurrentWeekComboBox.Items.Clear();
+            foreach (DateTime weekStart in _dataset.RecordedWeeks)
             {
                 CurrentWeekComboBox.Items.Add(new ComboBoxItem
                 {
@@ -57,10 +88,31 @@ namespace StatsTool.Views
             _initializing = false;
 
             RefreshComparisonWeekOptions();
-            if (CurrentWeekComboBox.Items.Count > 0)
+
+            if (CurrentWeekComboBox.Items.Count >= 2)
                 CompareSelectedWeeks();
+            else if (CurrentWeekComboBox.Items.Count == 1)
+                ShowStatus("At least two recorded reporting weeks are needed for a comparison.");
             else
                 ShowStatus("No saved sales weeks are available yet.");
+        }
+
+        private async Task LoadDatabaseWeeksAsync()
+        {
+            _dataset = new ComparisonsService.ComparisonsDataset();
+
+            string? userId = MainWindow.CurrentUserId;
+            if (string.IsNullOrWhiteSpace(userId))
+                return;
+
+            try
+            {
+                _dataset = await Task.Run(() => ComparisonsService.LoadAccountDataset(userId));
+            }
+            catch (Exception ex)
+            {
+                ShowStatus("Could not load comparison data: " + ex.Message);
+            }
         }
 
         // ==============================================================
@@ -101,30 +153,30 @@ namespace StatsTool.Views
         // TEMPORARY SAMPLE DATA
         // ==============================================================
 
-        private void LoadDatabaseWeeks()
-        {
-            // FRONTEND: Preview values only.
-            // BACKEND: Replace this source with the comparison service.
-            // DATABASE: Supply actual saved weekly product totals.
-            _weeklySales.Clear();
-            try
-            {
-                if (MainWindow.CurrentUserId == null) return;
-                foreach (var row in DatabaseService.GetWeeklySales(MainWindow.CurrentUserId))
-                {
-                    if (!_weeklySales.TryGetValue(row.WeekStart, out var products))
-                    {
-                        products = new Dictionary<string, int>();
-                        _weeklySales[row.WeekStart] = products;
-                    }
-                    products[row.ProductName] = row.Quantity;
-                }
-            }
-            catch (Exception ex)
-            {
-                ShowStatus("Could not load comparison data: " + ex.Message);
-            }
-        }
+        //private void LoadDatabaseWeeks()
+        //{
+        //    // FRONTEND: Preview values only.
+        //    // BACKEND: Replace this source with the comparison service.
+        //    // DATABASE: Supply actual saved weekly product totals.
+        //    _weeklySales.Clear();
+        //    try
+        //    {
+        //        if (MainWindow.CurrentUserId == null) return;
+        //        foreach (var row in DatabaseService.GetWeeklySales(MainWindow.CurrentUserId))
+        //        {
+        //            if (!_weeklySales.TryGetValue(row.WeekStart, out var products))
+        //            {
+        //                products = new Dictionary<string, int>();
+        //                _weeklySales[row.WeekStart] = products;
+        //            }
+        //            products[row.ProductName] = row.Quantity;
+        //        }
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        ShowStatus("Could not load comparison data: " + ex.Message);
+        //    }
+        //}
 
         // ==============================================================
         // CURRENT WEEK DROPDOWN
@@ -169,7 +221,7 @@ namespace StatsTool.Views
                 return;
             }
 
-            foreach (DateTime weekStart in _weeklySales.Keys
+            foreach (DateTime weekStart in _dataset.RecordedWeeks
                          .Where(date => date < currentStart)
                          .OrderByDescending(date => date))
             {
@@ -218,208 +270,86 @@ namespace StatsTool.Views
             // FRONTEND:
             // Display results and error messages.
 
-            if (CurrentWeekComboBox.SelectedItem
-                    is not ComboBoxItem currentItem ||
-                currentItem.Tag is not DateTime currentStart)
+            DateTime? currentStart = (CurrentWeekComboBox.SelectedItem as ComboBoxItem)?.Tag as DateTime?;
+            DateTime? selectedStart = (CompareWithComboBox.SelectedItem as ComboBoxItem)?.Tag as DateTime?;
+
+            var result = ComparisonsService.Compare(_dataset, currentStart, selectedStart, FormatWeek);
+
+            if (!result.IsSuccess)
             {
-                ShowStatus("Please choose a current reporting week.");
-                ClearResults();
-                return;
-            }
-
-            if (!_weeklySales.TryGetValue(
-                    currentStart,
-                    out Dictionary<string, int>? current))
-            {
-                ShowStatus(
-                    "There are no recorded sales for " +
-                    FormatWeek(currentStart) + ".");
-
-                ClearResults();
-                return;
-            }
-
-            if (CompareWithComboBox.SelectedItem
-                    is not ComboBoxItem selectedItem ||
-                selectedItem.Tag is not DateTime selectedStart)
-            {
-                ShowStatus("Choose an earlier recorded week to compare.");
-                ClearResults();
-                return;
-            }
-
-            if (selectedStart >= currentStart ||
-                !_weeklySales.TryGetValue(
-                    selectedStart,
-                    out Dictionary<string, int>? selected))
-            {
-                ShowStatus(
-                    "The comparison week must be an earlier week " +
-                    "with recorded sales.");
-
+                ShowStatus(result.ErrorMessage);
                 ClearResults();
                 return;
             }
 
             ShowStatus(null);
-
-            RenderComparison(
-                currentStart,
-                current,
-                selectedStart,
-                selected);
+            RenderComparison(result);
         }
+
 
         // ==============================================================
         // WEEKLY TABLES, CHART, AND SUMMARY
         // ==============================================================
 
-        private void RenderComparison(
-            DateTime currentStart,
-            Dictionary<string, int> current,
-            DateTime selectedStart,
-            Dictionary<string, int> selected)
+        // FRONTEND:
+        // Preserve all existing presentation behavior.
+        //
+        // BACKEND:
+        // Final service should own calculations and interpretation.
+        //
+        // DATABASE:
+        // Use stable product IDs; distinguish missing from zero.
+
+
+        private void RenderComparison(ComparisonsService.ComparisonResult result)
         {
-            // FRONTEND:
-            // Preserve all existing presentation behavior.
-            //
-            // BACKEND:
-            // Final service should own calculations and interpretation.
-            //
-            // DATABASE:
-            // Use stable product IDs; distinguish missing from zero.
+            CurrentWeekDateText.Text = FormatWeek(result.CurrentWeekStart);
+            SelectedWeekDateText.Text = FormatWeek(result.SelectedWeekStart);
 
-            List<string> products =
-                current.Keys.Union(selected.Keys)
-                    .OrderByDescending(name => GetUnits(current, name))
-                    .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            CurrentTotalText.Text = result.CurrentTotalUnits.ToString("N0", CultureInfo.InvariantCulture);
+            SelectedTotalText.Text = result.SelectedTotalUnits.ToString("N0", CultureInfo.InvariantCulture);
 
-            int currentTotal = current.Values.Sum();
-            int selectedTotal = selected.Values.Sum();
-            int difference = currentTotal - selectedTotal;
-
-            double? percentage =
-                selectedTotal == 0
-                    ? (double?)null
-                    : difference * 100.0 / selectedTotal;
-
-            CurrentWeekDateText.Text = FormatWeek(currentStart);
-            SelectedWeekDateText.Text = FormatWeek(selectedStart);
-
-            CurrentTotalText.Text =
-                currentTotal.ToString("N0", CultureInfo.InvariantCulture);
-
-            SelectedTotalText.Text =
-                selectedTotal.ToString("N0", CultureInfo.InvariantCulture);
-
-            CurrentProductCountText.Text =
-                current.Values.Count(n => n > 0).ToString();
-
-            SelectedProductCountText.Text =
-                selected.Values.Count(n => n > 0).ToString();
+            CurrentProductCountText.Text = result.CurrentActiveProductCount.ToString();
+            SelectedProductCountText.Text = result.SelectedActiveProductCount.ToString();
 
             CurrentProductsList.Children.Clear();
             SelectedProductsList.Children.Clear();
             ProductChartRows.Children.Clear();
 
-            int barMaximum = Math.Max(
-                1,
-                Math.Max(
-                    current.Values.DefaultIfEmpty().Max(),
-                    selected.Values.DefaultIfEmpty().Max()));
-
-            foreach (string product in products)
+            foreach (var row in result.ProductRows)
             {
-                int currentUnits = GetUnits(current, product);
-                int selectedUnits = GetUnits(selected, product);
-
                 CurrentProductsList.Children.Add(
-                    CreateProductRow(product, currentUnits));
+                    CreateProductRow(row.ProductName, row.CurrentRecordedUnits));
 
                 SelectedProductsList.Children.Add(
-                    CreateProductRow(product, selectedUnits));
+                    CreateProductRow(row.ProductName, row.SelectedRecordedUnits));
 
                 ProductChartRows.Children.Add(
                     CreateProductChartRow(
-                        product,
-                        currentUnits,
-                        selectedUnits,
-                        barMaximum));
+                        row.ProductName,
+                        row.CurrentEffectiveUnits,
+                        row.SelectedEffectiveUnits,
+                        result.ChartMaxUnits));
             }
 
-            SummaryCurrentText.Text =
-                currentTotal.ToString("N0") + " units";
+            SummaryCurrentText.Text = result.CurrentTotalUnits.ToString("N0") + " units";
+            SummarySelectedText.Text = result.SelectedTotalUnits.ToString("N0") + " units";
 
-            SummarySelectedText.Text =
-                selectedTotal.ToString("N0") + " units";
+            SummaryDifferenceText.Text = SignedNumber(result.TotalDifference) + " units";
+            SummaryDifferenceText.Foreground = DeltaBrush(result.TotalDifference);
 
-            SummaryDifferenceText.Text =
-                SignedNumber(difference) + " units";
+            SummaryPercentageText.Text = result.PercentageChange.HasValue
+                ? SignedPercent(result.PercentageChange.Value)
+                : "N/A";
 
-            SummaryDifferenceText.Foreground =
-                DeltaBrush(difference);
+            SummaryPercentageText.Foreground = result.PercentageChange.HasValue
+                ? DeltaBrush(result.TotalDifference)
+                : NeutralBrush;
 
-            SummaryPercentageText.Text =
-                percentage.HasValue
-                    ? SignedPercent(percentage.Value)
-                    : "N/A";
-
-            SummaryPercentageText.Foreground =
-                percentage.HasValue
-                    ? DeltaBrush(difference)
-                    : NeutralBrush;
-
-            if (selectedTotal == 0)
-            {
-                InterpretationText.Text =
-                    "The selected week recorded zero units. " +
-                    "A percentage change cannot be calculated " +
-                    "using a zero baseline.";
-            }
-            else if (difference > 0)
-            {
-                InterpretationText.Text =
-                    $"The current week recorded {difference:N0} more units sold " +
-                    $"than the selected week, an increase of " +
-                    $"{Math.Abs(percentage!.Value):F1}%.";
-            }
-            else if (difference < 0)
-            {
-                InterpretationText.Text =
-                    $"The current week recorded {Math.Abs(difference):N0} fewer units " +
-                    $"sold than the selected week, a decrease of " +
-                    $"{Math.Abs(percentage!.Value):F1}%.";
-            }
-            else
-            {
-                InterpretationText.Text =
-                    "Both weeks recorded the same total number of units sold.";
-            }
-
-            string? largestIncreaseProduct = null;
-            int largestIncrease = 0;
-
-            foreach (string product in products)
-            {
-                int productDifference =
-                    GetUnits(current, product) -
-                    GetUnits(selected, product);
-
-                if (productDifference > largestIncrease)
-                {
-                    largestIncrease = productDifference;
-                    largestIncreaseProduct = product;
-                }
-            }
+            InterpretationText.Text = result.Interpretation;
 
             LargestIncreaseBorder.Visibility = Visibility.Visible;
-
-            LargestIncreaseText.Text =
-                largestIncreaseProduct != null
-                    ? $"Largest Increase: {largestIncreaseProduct} " +
-                      $"(+{largestIncrease:N0} units)"
-                    : "Largest Increase: No product recorded an increase.";
+            LargestIncreaseText.Text = result.LargestIncreaseSummary;
         }
 
         private static int GetUnits(
@@ -435,7 +365,7 @@ namespace StatsTool.Views
         // PRODUCT TABLE ROW
         // ==============================================================
 
-        private static Border CreateProductRow(string product, int units)
+        private static Border CreateProductRow(string product, int? recordedUnits)
         {
             var grid = new Grid();
 
@@ -461,9 +391,10 @@ namespace StatsTool.Views
                 VerticalAlignment = VerticalAlignment.Center
             };
 
+            bool isMissing = !recordedUnits.HasValue;
             var unitsText = new TextBlock
             {
-                Text = units.ToString("N0", CultureInfo.InvariantCulture),
+                Text = isMissing ? "—" : recordedUnits!.Value.ToString("N0", CultureInfo.InvariantCulture),
                 FontSize = 13,
                 Foreground = InkBrush,
                 TextAlignment = TextAlignment.Right,
