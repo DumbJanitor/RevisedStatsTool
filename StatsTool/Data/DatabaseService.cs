@@ -12,7 +12,7 @@ namespace StatsTool.Data
     {
         private static string ConnectionString =>
             Environment.GetEnvironmentVariable("STATSTOOL_SQL")
-            ?? "Server=ASHICBAN;Database=SaleScope;Trusted_Connection=True;TrustServerCertificate=True;";
+            ?? "Server=ANDREI-LP;Database=SaleScope;Trusted_Connection=True;TrustServerCertificate=True;";
 
         private static SqlConnection Open()
         {
@@ -196,7 +196,7 @@ namespace StatsTool.Data
                         throw new InvalidOperationException("That username is already taken.");
                 }
 
-                string id = NextId(connection, transaction, "[User]", "U_ID", "U");
+                string id = NextId(connection, transaction, "User", "U_ID", "U");
                 using var command = new SqlCommand(
                     "INSERT INTO [User] (U_ID,U_Email,U_Password,U_Name,U_Role) VALUES (@id,@email,@password,@name,@role)",
                     connection, transaction);
