@@ -99,7 +99,7 @@
 
                     <TextBox x:Name="UsernameTextBox"
                              Style="{StaticResource SSInputStyle}"
-                             Height="42"
+                             Height="52"
                              Margin="0,0,0,18"
                              Padding="12,0"
                              VerticalContentAlignment="Center"
@@ -111,11 +111,10 @@
                                Style="{StaticResource SSFormLabelStyle}"
                                Margin="0,0,0,6"/>
 
-                    <Grid Height="42" Margin="0,0,0,14">
+                    <Grid Height="53" Margin="0,0,0,14">
 
                         <PasswordBox x:Name="PasswordInput"
                                      Style="{StaticResource SSPasswordStyle}"
-                                     Height="42"
                                      Padding="12,0,58,0"
                                      VerticalContentAlignment="Center"/>
 

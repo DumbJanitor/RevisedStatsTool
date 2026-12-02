@@ -133,9 +133,17 @@
 
                         <PasswordBox x:Name="PasswordInput"
                                      Style="{StaticResource SSPasswordStyle}"
-                                     Height="42"
                                      Padding="12,0,58,0"
-                                     VerticalContentAlignment="Center"/>
+                                     VerticalContentAlignment="Center" Margin="0,0,0,-5" RenderTransformOrigin="0.5,0.5">
+                            <PasswordBox.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform/>
+                                    <SkewTransform AngleX="-1.169"/>
+                                    <RotateTransform/>
+                                    <TranslateTransform X="-0.541"/>
+                                </TransformGroup>
+                            </PasswordBox.RenderTransform>
+                        </PasswordBox>
 
                         <TextBox x:Name="VisiblePasswordTextBox"
                                  Style="{StaticResource SSInputStyle}"
@@ -169,47 +177,6 @@
                             HorizontalAlignment="Stretch"
                             Click="SignUpButton_Click"
                             Margin="0,0,0,18"/>
-
-                    <!-- DIVIDER -->
-                    <Grid Margin="0,0,0,18">
-
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
-                        <Border Grid.Column="0"
-                                Background="#E1E6ED"
-                                Height="1"
-                                VerticalAlignment="Center"/>
-
-                        <TextBlock Grid.Column="1"
-                                   Text="OR"
-                                   Foreground="#8390A4"
-                                   FontSize="11"
-                                   Margin="14,0"
-                                   VerticalAlignment="Center"/>
-
-                        <Border Grid.Column="2"
-                                Background="#E1E6ED"
-                                Height="1"
-                                VerticalAlignment="Center"/>
-
-                    </Grid>
-
-                    <!-- GOOGLE SIGN UP: text only; no blue "G" -->
-                    <Button x:Name="GoogleSignUpButton"
-                            Content="Sign up with Google"
-                            Click="GoogleSignUpButton_Click"
-                            Style="{StaticResource SSOutlineButtonStyle}"
-                            Height="44"
-                            HorizontalAlignment="Stretch"
-                            Background="White"
-                            Foreground="#0B1530"
-                            FontSize="13"
-                            FontWeight="SemiBold"
-                            Cursor="Hand"/>
 
                     <!-- VALIDATION / INTEGRATION FEEDBACK -->
                     <TextBlock x:Name="FeedbackText"
